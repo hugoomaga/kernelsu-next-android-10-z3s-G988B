@@ -37,6 +37,8 @@ jobs:
           TAG=$(git -C KernelSU-Next tag -l '*3.4.0*legacy*' | head -n1)
           if [ -n "$TAG" ]; then git -C KernelSU-Next checkout "$TAG"; fi
           git -C KernelSU-Next describe --tags --always
+          sed -i 's/return strscpy_pad(dest, src, count);/{ ssize_t n = strscpy(dest, src, count); if (n >= 0) memset(dest + n + 1, 0, count - n - 1); return n; }/' KernelSU-Next/kernel/compat/kernel_compat.h
+          grep -n 'strscpy' KernelSU-Next/kernel/compat/kernel_compat.h
 
           ARGS="O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-"
           make $ARGS "$DEFCONFIG"
@@ -45,7 +47,7 @@ jobs:
           make $ARGS olddefconfig
           grep -E '^CONFIG_(KSU|KPROBES)' out/.config
           set -o pipefail
-          make -j"$(nproc)" $ARGS 2>&1 | tee build.log || { echo "===== ERROR ====="; grep -nE -B5 -A3 'error:|undefined|\*\*\*' build.log | head -n 80; exit 1; }
+          make -k -j"$(nproc)" $ARGS 2>&1 | tee build.log || { echo "===== ERROR ====="; grep -nE -B5 -A3 'error:|undefined|\*\*\*' build.log | head -n 80; exit 1; }
 
       - name: Bungkus AnyKernel3
         run: |
