@@ -37,8 +37,20 @@ jobs:
           TAG=$(git -C KernelSU-Next tag -l '*3.4.0*legacy*' | head -n1)
           if [ -n "$TAG" ]; then git -C KernelSU-Next checkout "$TAG"; fi
           git -C KernelSU-Next describe --tags --always
-          sed -i 's/return strscpy_pad(dest, src, count);/{ ssize_t n = strscpy(dest, src, count); if (n >= 0) memset(dest + n + 1, 0, count - n - 1); return n; }/' KernelSU-Next/kernel/compat/kernel_compat.h
-          grep -n 'strscpy' KernelSU-Next/kernel/compat/kernel_compat.h
+          sed -i '/#include <linux\/types.h>/a ssize_t strscpy_pad(char *dest, const char *src, size_t count);' include/linux/string.h
+          cat >> lib/string.c <<'EOF'
+
+          ssize_t strscpy_pad(char *dest, const char *src, size_t count)
+          {
+          	ssize_t n = strscpy(dest, src, count);
+
+          	if (n >= 0)
+          		memset(dest + n + 1, 0, count - n - 1);
+          	return n;
+          }
+          EXPORT_SYMBOL(strscpy_pad);
+          EOF
+          grep -n 'strscpy_pad' include/linux/string.h lib/string.c
           KB=KernelSU-Next/kernel/Kbuild; [ -f "$KB" ] || KB=KernelSU-Next/kernel/Makefile
           echo 'ccflags-y += -Wno-missing-braces -Wno-error' >> "$KB"
 
