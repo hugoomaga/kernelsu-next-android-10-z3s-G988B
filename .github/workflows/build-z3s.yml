@@ -44,7 +44,8 @@ jobs:
             -d UH -d UH_RKP -d RKP -d RKP_KDP -d SECURITY_DEFEX -d PROCA -d FIVE
           make $ARGS olddefconfig
           grep -E '^CONFIG_(KSU|KPROBES)' out/.config
-          make -j"$(nproc)" $ARGS
+          set -o pipefail
+          make -j"$(nproc)" $ARGS 2>&1 | tee build.log || { echo "===== ERROR ====="; grep -nE -B5 -A3 'error:|undefined|\*\*\*' build.log | head -n 80; exit 1; }
 
       - name: Bungkus AnyKernel3
         run: |
