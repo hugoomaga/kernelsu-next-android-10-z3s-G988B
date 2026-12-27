@@ -13,7 +13,14 @@ jobs:
       - name: Pasang alat
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld llvm gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi bc bison flex libssl-dev libelf-dev python3 zip
+          sudo apt-get install -y clang lld llvm gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi libtinfo5 bc bison flex libssl-dev libelf-dev python3 zip
+
+      - name: Pasang clang Android 10
+        run: |
+          mkdir -p "$HOME/clang"
+          curl -LfsS https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android10-release/clang-r353983c.tar.gz | tar -xz -C "$HOME/clang"
+          echo "$HOME/clang/bin" >> "$GITHUB_PATH"
+          "$HOME/clang/bin/clang" --version
 
       - name: Ambil source
         run: git clone --depth=1 https://gitlab.com/ubports/porting/community-ports/android10/samsung-galaxy-s20/kernel-samsung-exynos990 kernel
