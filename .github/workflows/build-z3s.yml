@@ -1,0 +1,69 @@
+name: Build z3s kernel (KernelSU-Next)
+on:
+  workflow_dispatch:
+    inputs:
+      defconfig:
+        description: "Nama defconfig z3s (kosongkan untuk melihat daftar)"
+        required: false
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Pasang alat
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi bc bison flex libssl-dev libelf-dev python3 zip
+
+      - name: Ambil source
+        run: git clone --depth=1 https://gitlab.com/ubports/porting/community-ports/android10/samsung-galaxy-s20/kernel-samsung-exynos990 kernel
+
+      - name: Build
+        working-directory: kernel
+        env:
+          DEFCONFIG: ${{ inputs.defconfig }}
+        run: |
+          if [ -z "$DEFCONFIG" ] || [ ! -f "arch/arm64/configs/$DEFCONFIG" ]; then
+            echo "Daftar defconfig:"; ls arch/arm64/configs/; exit 1
+          fi
+          curl -LSsf https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh | bash -s legacy
+          TAG=$(git -C KernelSU-Next tag -l '*3.4.0*legacy*' | head -n1)
+          if [ -n "$TAG" ]; then git -C KernelSU-Next checkout "$TAG"; fi
+          git -C KernelSU-Next describe --tags --always
+
+          ARGS="O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-"
+          make $ARGS "$DEFCONFIG"
+          scripts/config --file out/.config -e KPROBES -e KPROBE_EVENTS -e KSU -e KSU_KPROBES_HOOK \
+            -d UH -d UH_RKP -d RKP -d RKP_KDP -d SECURITY_DEFEX -d PROCA -d FIVE
+          make $ARGS olddefconfig
+          grep -E '^CONFIG_(KSU|KPROBES)' out/.config
+          make -j"$(nproc)" $ARGS
+
+      - name: Bungkus AnyKernel3
+        run: |
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3 ak3
+          rm -rf ak3/.git ak3/README.md
+          cp kernel/out/arch/arm64/boot/Image ak3/Image
+          cat > ak3/anykernel.sh <<'EOF'
+          ### AnyKernel3
+          properties() { '
+          kernel.string=z3s KernelSU-Next (belum dites)
+          do.devicecheck=1
+          do.modules=0
+          do.cleanup=1
+          do.cleanuponabort=0
+          device.name1=z3s
+          '; }
+          BLOCK=/dev/block/by-name/boot;
+          IS_SLOT_DEVICE=0;
+          RAMDISK_COMPRESSION=auto;
+          PATCH_VBMETA_FLAG=auto;
+          . tools/ak3-core.sh;
+          split_boot;
+          flash_boot;
+          EOF
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: z3s-KSUN-AnyKernel3
+          path: ak3/*
