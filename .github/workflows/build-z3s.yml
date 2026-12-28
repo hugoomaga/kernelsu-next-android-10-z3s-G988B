@@ -56,21 +56,24 @@ jobs:
 
           python3 - <<'PY'
           import pathlib, re, sys
-          found = False
+          todo = {'exynos_harxlog_worker': '', 'exynos_protect_kernel_text': '\treturn 0;\n'}
+          done = set()
           for p in pathlib.Path('.').rglob('*.c'):
-              s = p.read_text(errors='ignore')
-              m = re.search(r'exynos_harxlog_worker\s*\([^)]*\)\s*\{', s)
-              if not m:
-                  continue
-              i, depth = m.end(), 1
-              while depth:
-                  depth += {'{': 1, '}': -1}.get(s[i], 0)
-                  i += 1
-              p.write_text(s[:m.end()] + '\n}' + s[i:])
-              print('patched', p)
-              found = True
-          if not found:
-              sys.exit('exynos_harxlog_worker tidak ditemukan')
+              s = p.read_text(errors='surrogateescape')
+              for name, body in todo.items():
+                  m = re.search(name + r'\s*\([^)]*\)\s*\{', s)
+                  if not m:
+                      continue
+                  i, depth = m.end(), 1
+                  while depth:
+                      depth += {'{': 1, '}': -1}.get(s[i], 0)
+                      i += 1
+                  s = s[:m.end()] + '\n' + body + '}' + s[i:]
+                  p.write_text(s, errors='surrogateescape')
+                  done.add(name)
+                  print('patched', name, p)
+          if done != set(todo):
+              sys.exit('fungsi tidak ditemukan: %s' % (set(todo) - done))
           PY
           ARGS="O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-"
           make $ARGS "$DEFCONFIG"
