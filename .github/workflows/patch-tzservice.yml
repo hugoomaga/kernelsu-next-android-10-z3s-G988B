@@ -1,0 +1,47 @@
+name: Matikan tz_service di init.rc (boot.img)
+on:
+  workflow_dispatch:
+    inputs:
+      boot_img_url:
+        description: "Link download LANGSUNG (raw) boot.img hasil build terakhir"
+        required: true
+
+jobs:
+  patch:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ambil boot.img
+        run: curl -LfsS "${{ inputs.boot_img_url }}" -o boot.img
+
+      - name: Pasang magiskboot
+        run: |
+          curl -LfsS -o magisk.apk https://github.com/topjohnwu/Magisk/releases/download/v27.0/Magisk-v27.0.apk
+          unzip -p magisk.apk lib/x86_64/libmagiskboot.so > magiskboot
+          chmod 755 magiskboot
+
+      - name: Bongkar boot.img dan ramdisk
+        run: |
+          mkdir work && cp boot.img work/ && cd work
+          ../magiskboot unpack boot.img
+          mkdir ramdisk_dir
+          cd ramdisk_dir
+          ../../magiskboot cpio ../ramdisk.cpio extract
+
+      - name: Tambal tz_service jadi disabled
+        run: |
+          python3 .github/scripts/patch_tz_service.py work/ramdisk_dir
+
+      - name: Susun ulang ramdisk & boot.img
+        run: |
+          cd work
+          rm -f ramdisk.cpio
+          (cd ramdisk_dir && find . -mindepth 1 | cpio -o -H newc > ../ramdisk.cpio)
+          ../magiskboot repack boot.img
+          ls -l new-boot.img
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: boot-tzdisabled
+          path: work/new-boot.img
