@@ -1,0 +1,27 @@
+name: Ambil source tzdev z3s
+on:
+  workflow_dispatch:
+
+jobs:
+  tzdev:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Ambil source
+        run: git clone --depth=1 https://gitlab.com/ubports/porting/community-ports/android10/samsung-galaxy-s20/kernel-samsung-exynos990 kernel
+
+      - name: Kumpulkan tzdev
+        working-directory: kernel
+        run: |
+          mkdir -p ../hasil
+          DIRS=$(find drivers -type d -name '*tzdev*')
+          if [ -z "$DIRS" ]; then echo "folder tzdev tidak ditemukan"; exit 1; fi
+          echo "$DIRS"
+          tar -czf ../hasil/tzdev-src.tar.gz $DIRS
+          grep -rniE 'hash|sha1|sha256|cred|exe_file' $DIRS > ../hasil/tzdev-hash.txt || true
+          grep -E 'TZDEV|TZIC|TEEGRIS' arch/arm64/configs/*z3s* > ../hasil/tzdev-config.txt || true
+          git log -1 --format='%H %cd' > ../hasil/commit.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: z3s-tzdev
+          path: hasil/
