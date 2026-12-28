@@ -79,7 +79,12 @@ jobs:
           make $ARGS "$DEFCONFIG"
           scripts/config --file out/.config -e KPROBES -e KPROBE_EVENTS -e KSU -e KSU_KPROBES_HOOK \
             -d UH -d UH_RKP -d RKP -d RKP_KDP -d SECURITY_DEFEX -d PROCA -d FIVE
+          scripts/config --file out/.config -e AUDIT -e SECURITY -e SECURITY_NETWORK -e SECURITY_SELINUX \
+            -d SECURITY_APPARMOR -d DEFAULT_SECURITY_APPARMOR -d DEFAULT_SECURITY_DAC -e DEFAULT_SECURITY_SELINUX \
+            --set-str DEFAULT_SECURITY selinux
           make $ARGS olddefconfig
+          grep -E 'SELINUX|DEFAULT_SECURITY|APPARMOR' out/.config
+          grep -q '^CONFIG_SECURITY_SELINUX=y' out/.config
           grep -E '^CONFIG_(KSU|KPROBES)' out/.config
           set -o pipefail
           make -k -j"$(nproc)" $ARGS 2>&1 | tee build.log || { echo "===== ERROR ====="; grep -E 'error:|undefined reference' build.log | sort -u | head -n 40; exit 1; }
