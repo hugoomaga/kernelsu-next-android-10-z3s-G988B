@@ -54,6 +54,24 @@ jobs:
           KB=KernelSU-Next/kernel/Kbuild; [ -f "$KB" ] || KB=KernelSU-Next/kernel/Makefile
           echo 'ccflags-y += -Wno-missing-braces -Wno-error' >> "$KB"
 
+          python3 - <<'PY'
+          import pathlib, re, sys
+          found = False
+          for p in pathlib.Path('.').rglob('*.c'):
+              s = p.read_text(errors='ignore')
+              m = re.search(r'exynos_harxlog_worker\s*\([^)]*\)\s*\{', s)
+              if not m:
+                  continue
+              i, depth = m.end(), 1
+              while depth:
+                  depth += {'{': 1, '}': -1}.get(s[i], 0)
+                  i += 1
+              p.write_text(s[:m.end()] + '\n}' + s[i:])
+              print('patched', p)
+              found = True
+          if not found:
+              sys.exit('exynos_harxlog_worker tidak ditemukan')
+          PY
           ARGS="O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-"
           make $ARGS "$DEFCONFIG"
           scripts/config --file out/.config -e KPROBES -e KPROBE_EVENTS -e KSU -e KSU_KPROBES_HOOK \
